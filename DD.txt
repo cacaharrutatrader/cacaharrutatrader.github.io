@@ -1,0 +1,57 @@
+using System;
+using cAlgo.API;
+
+namespace cAlgo.Indicators
+{
+    [Indicator(IsOverlay = true, TimeZone = TimeZones.UTC, AccessRights = AccessRights.None)]
+    public class DrawdownManagerCaca : Indicator
+    {
+        [Parameter("Saldo Inicial (USD)", DefaultValue = 10000)]
+        public double SaldoInicial { get; set; }
+
+        [Parameter("Meta de Lucro (USD)", DefaultValue = 200)]
+        public double MetaLucro { get; set; }
+
+        private double _saldoAs20h;
+        private double _maxDrawdownTotal = 700; // 7% de 10k
+
+        protected override void Initialize()
+        {
+            // Inicializa com o saldo atual até dar 20h
+            _saldoAs20h = Account.Balance;
+        }
+
+        public override void Calculate(int index)
+        {
+            var agora = DateTime.Now;
+            
+            // Regra do Reset das 20h
+            if (agora.Hour == 20 && agora.Minute == 0 && agora.Second == 0)
+            {
+                _saldoAs20h = Account.Balance;
+            }
+
+            double ddDiario = _saldoAs20h - Account.Equity;
+            double ddTotal = SaldoInicial - Account.Equity;
+            double lucroAtual = Account.Equity - _saldoAs20h;
+
+            // Exibição no Painel
+            string status = $"--- PAINEL DO CACÁ ---\n" +
+                            $"Meta: {lucroAtual:N2} / {MetaLucro:N2}\n" +
+                            $"DD Diário (Limite 5%): {ddDiario:N2} de {(_saldoAs20h * 0.05):N2}\n" +
+                            $"DD Total (Limite 7%): {ddTotal:N2} de {_maxDrawdownTotal:N2}";
+
+            Chart.DrawStaticText("Status", status, VerticalAlignment.Top, HorizontalAlignment.Right, Color.Gold);
+
+            // Alertas Críticos
+            if (ddDiario >= (_saldoAs20h * 0.05)) 
+                Chart.DrawStaticText("Status", status + "\n[BLOQUEIO DIÁRIO]", VerticalAlignment.Top, HorizontalAlignment.Right, Color.Red);
+            
+            if (ddTotal >= _maxDrawdownTotal)
+                Chart.DrawStaticText("Status", status + "\n[CONTA EM RISCO TOTAL]", VerticalAlignment.Top, HorizontalAlignment.Right, Color.DarkRed);
+                
+            if (lucroAtual >= MetaLucro)
+                Chart.DrawStaticText("Status", status + "\n[META ATINGIDA!]", VerticalAlignment.Top, HorizontalAlignment.Right, Color.LimeGreen);
+        }
+    }
+}
